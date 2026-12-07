@@ -39,7 +39,7 @@ e qualquer outro cliente que rode servidores MCP locais.
 | `download_file` | Baixa **um** arquivo do AVA para a sua pasta de downloads |
 | `download_course_files` | Baixa **todos** os arquivos de uma disciplina, organizados por tópico |
 | `upcoming_events` | Próximos prazos e eventos do calendário |
-| `assignments` | Tarefas de uma disciplina, com prazo e descrição |
+| `assignments` | Tarefas de uma disciplina, com prazo, descrição e anexos (URLs para `download_file`) |
 | `grades` | Suas notas em uma disciplina |
 | `forum_discussions` | Avisos e discussões recentes dos fóruns |
 | `notifications` | Notificações do AVA |
