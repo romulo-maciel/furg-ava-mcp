@@ -14,7 +14,7 @@ import os
 import re
 import time
 from pathlib import Path
-from urllib.parse import urlparse, urlencode, urlsplit, urlunsplit, parse_qsl
+from urllib.parse import urlparse, urlencode, urlsplit, urlunsplit, parse_qsl, unquote
 
 import httpx
 from mcp.server.fastmcp import FastMCP
@@ -184,7 +184,8 @@ def read_topic(course_id: int, topic: str = "") -> str:
     secs = call("core_course_get_contents", courseid=course_id)
     t = topic.strip().lower()
     if t:
-        pick = [s for s in secs if str(s.get("section")) == t or t in s["name"].lower()]
+        pick = ([s for s in secs if str(s.get("section")) == t]
+                or [s for s in secs if t in s["name"].lower()])
         if not pick:
             return _j({"erro": f"Tópico '{topic}' não encontrado", "topicos": [f"{s.get('section')}: {s['name']}" for s in secs]})
     else:
@@ -220,13 +221,15 @@ def upcoming_events(days: int = 30, limit: int = 30) -> str:
 
 @mcp.tool()
 def assignments(course_id: int) -> str:
-    """Tarefas de uma disciplina com prazos e descrição."""
+    """Tarefas de uma disciplina com prazos, descrição e anexos (URLs para download_file)."""
     r = call("mod_assign_get_assignments", courseids=[course_id])
     out = []
     for c in r["courses"]:
         for a in c["assignments"]:
             out.append({"id": a["id"], "nome": a["name"], "prazo": _ts(a["duedate"]),
-                        "descricao": a.get("intro")})
+                        "descricao": a.get("intro"),
+                        "anexos": [{"nome": f["filename"], "tamanho": f.get("filesize"), "url": f["fileurl"]}
+                                   for f in a.get("introattachments") or [] if f.get("fileurl")]})
     return _j(out)
 
 
@@ -235,8 +238,8 @@ def grades(course_id: int) -> str:
     """Notas do usuário em uma disciplina."""
     r = call("gradereport_user_get_grade_items", courseid=course_id, userid=_userid())
     items = r["usergrades"][0]["gradeitems"] if r.get("usergrades") else []
-    return _j([{"item": g["itemname"], "nota": g.get("gradeformatted"),
-                "faixa": g.get("rangeformatted")} for g in items])
+    return _j([{"item": g["itemname"], "nota": _text(g.get("gradeformatted")),
+                "faixa": _text(g.get("rangeformatted"))} for g in items])
 
 
 @mcp.tool()
@@ -284,7 +287,7 @@ def _dest_dir(sub: str) -> Path:
 def _download(url: str, dest: Path, filename: str | None = None) -> dict:
     """Baixa um arquivo do AVA (mesmo host do AVA_URL) autenticando com o token."""
     full = _auth_url(url) + "&forcedownload=1"
-    name = _safe(filename or Path(urlparse(url).path).name or "arquivo")
+    name = _safe(filename or unquote(Path(urlparse(url).path).name) or "arquivo")
     target = dest / name
     tmp = target.with_suffix(target.suffix + ".part")
     with httpx.stream("GET", full, timeout=120, follow_redirects=False) as r:
@@ -312,7 +315,7 @@ def _download(url: str, dest: Path, filename: str | None = None) -> dict:
 
 @mcp.tool()
 def download_file(url: str, subdir: str = "", filename: str = "") -> str:
-    """Baixa um arquivo do AVA (URL vinda de course_contents) para a pasta de downloads
+    """Baixa um arquivo do AVA (URL vinda de course_contents ou dos anexos de assignments) para a pasta de downloads
     (padrão ~/FURG). subdir é uma subpasta opcional; filename renomeia o arquivo."""
     return _j(_download(url, _dest_dir(subdir), filename or None))
 
